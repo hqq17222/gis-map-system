@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GIS地图系统</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Microsoft YaHei', Arial, sans-serif;
+      overflow: hidden;
+    }
+    #header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 15px 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    #header h1 {
+      font-size: 24px;
+      font-weight: 600;
+    }
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .username {
+      font-size: 16px;
+    }
+    #logoutBtn {
+      background: rgba(255,255,255,0.2);
+      color: white;
+      border: 1px solid white;
+      padding: 8px 20px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.3s;
+    }
+    #logoutBtn:hover {
+      background: rgba(255,255,255,0.3);
+    }
+    #map {
+      width: 100%;
+      height: calc(100vh - 60px);
+    }
+    .sidebar {
+      position: absolute;
+      top: 70px;
+      right: 20px;
+      width: 320px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      z-index: 1000;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+    }
+    .sidebar-header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 15px;
+      border-radius: 10px 10px 0 0;
+      font-weight: 600;
+    }
+    .sidebar-content {
+      padding: 15px;
+    }
+    .upload-section {
+      margin-bottom: 20px;
+    }
+    .file-input-wrapper {
+      position: relative;
+      overflow: hidden;
+      display: inline-block;
+      width: 100%;
+    }
+    .file-input-wrapper input[type=file] {
+      position: absolute;
+      left: -9999px;
+    }
+    .file-input-label {
+      display: block;
+      padding: 10px;
+      background: #667eea;
+      color: white;
+      text-align: center;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .file-input-label:hover {
+      background: #5568d3;
+    }
+    .upload-btn {
+      width: 100%;
+      padding: 10px;
+      background: #28a745;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 10px;
+      font-weight: 600;
+    }
+    .upload-btn:hover {
+      background: #218838;
+    }
+    .upload-btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .gpx-list {
+      list-style: none;
+    }
+    .gpx-item {
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    .gpx-item:hover {
+      background: #f8f9fa;
+      border-color: #667eea;
+    }
+    .gpx-item.active {
+      background: #e7f3ff;
+      border-color: #667eea;
+    }
+    .gpx-name {
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .gpx-date {
+      font-size: 12px;
+      color: #666;
+    }
+    .gpx-actions {
+      margin-top: 8px;
+      display: flex;
+      gap: 5px;
+    }
+    .btn-small {
+      padding: 4px 8px;
+      font-size: 12px;
+      border: none;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .btn-delete {
+      background: #dc3545;
+      color: white;
+    }
+    .btn-delete:hover {
+      background: #c82333;
+    }
+    .message {
+      padding: 10px;
+      border-radius: 5px;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .message.success {
+      background: #d4edda;
+      color: #155724;
+    }
+    .message.error {
+      background: #f8d7da;
+      color: #721c24;
+    }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <h1>GIS地图系统</h1>
+    <div class="user-info">
+      <span class="username">欢迎，<span id="usernameDisplay"></span></span>
+      <button id="logoutBtn">退出登录</button>
+    </div>
+  </div>
+  <div id="map"></div>
+
+  <!-- GPX管理侧边栏 -->
+  <div class="sidebar">
+    <div class="sidebar-header">GPX轨迹管理</div>
+    <div class="sidebar-content">
+      <div id="message" class="message"></div>
+
+      <div class="upload-section">
+        <h3 style="margin-bottom: 10px; font-size: 16px;">上传GPX文件</h3>
+        <div class="file-input-wrapper">
+          <input type="file" id="gpxFile" accept=".gpx" />
+          <label for="gpxFile" class="file-input-label">
+            <span id="fileLabel">选择GPX文件</span>
+          </label>
+        </div>
+        <button id="uploadBtn" class="upload-btn" disabled>上传</button>
+      </div>
+
+      <div class="list-section">
+        <h3 style="margin-bottom: 10px; font-size: 16px;">我的GPX文件</h3>
+        <ul id="gpxList" class="gpx-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // 检查登录状态
+    fetch('/api/auth/check')
+      .then(res => res.json())
+      .then(data => {
+        if (!data.isLoggedIn) {
+          window.location.href = '/';
+        } else {
+          document.getElementById('usernameDisplay').textContent = data.username;
+        }
+      });
+
+    // 初始化地图（默认显示北京）
+    const map = L.map('map').setView([39.9042, 116.4074], 13);
+
+    // 添加OpenStreetMap图层
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    // 添加示例标记
+    L.marker([39.9042, 116.4074]).addTo(map)
+      .bindPopup('北京市中心')
+      .openPopup();
+
+    // GPX图层管理
+    const gpxLayers = {};
+    let activeGpxId = null;
+
+    // 文件选择处理
+    document.getElementById('gpxFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        document.getElementById('fileLabel').textContent = file.name;
+        document.getElementById('uploadBtn').disabled = false;
+      }
+    });
+
+    // 显示消息
+    function showMessage(text, type) {
+      const msgDiv = document.getElementById('message');
+      msgDiv.textContent = text;
+      msgDiv.className = `message ${type}`;
+      msgDiv.style.display = 'block';
+      setTimeout(() => {
+        msgDiv.style.display = 'none';
+      }, 3000);
+    }
+
+    // 上传GPX文件
+    document.getElementById('uploadBtn').addEventListener('click', async () => {
+      const fileInput = document.getElementById('gpxFile');
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append('gpxFile', file);
+
+      try {
+        const response = await fetch('/api/gpx/upload', {
+          method: 'POST',
+          body: formData
+        });
+
+        const result = await response.json();
+        if (result.success) {
+          showMessage('上传成功！', 'success');
+          fileInput.value = '';
+          document.getElementById('fileLabel').textContent = '选择GPX文件';
+          document.getElementById('uploadBtn').disabled = true;
+          loadGpxList();
+        } else {
+          showMessage(result.message, 'error');
+        }
+      } catch (error) {
+        showMessage('上传失败: ' + error.message, 'error');
+      }
+    });
+
+    // 加载GPX列表
+    async function loadGpxList() {
+      try {
+        const response = await fetch('/api/gpx/list');
+        const result = await response.json();
+
+        if (result.success) {
+          const listEl = document.getElementById('gpxList');
+          listEl.innerHTML = '';
+
+          if (result.data.length === 0) {
+            listEl.innerHTML = '<li style="color: #999; text-align: center;">暂无GPX文件</li>';
+            return;
+          }
+
+          result.data.forEach(gpx => {
+            const li = document.createElement('li');
+            li.className = 'gpx-item';
+            li.innerHTML = `
+              <div class="gpx-name">${gpx.original_name}</div>
+              <div class="gpx-date">${new Date(gpx.created_at).toLocaleString('zh-CN')}</div>
+              <div class="gpx-actions">
+                <button class="btn-small btn-delete" onclick="deleteGpx(${gpx.id})">删除</button>
+              </div>
+            `;
+            li.onclick = (e) => {
+              if (!e.target.classList.contains('btn-delete')) {
+                toggleGpx(gpx.id, gpx.track_data);
+              }
+            };
+            listEl.appendChild(li);
+          });
+        }
+      } catch (error) {
+        console.error('加载GPX列表失败:', error);
+      }
+    }
+
+    // 切换GPX显示
+    function toggleGpx(id, trackDataStr) {
+      const trackData = JSON.parse(trackDataStr);
+
+      // 如果已经显示，则隐藏
+      if (activeGpxId === id) {
+        if (gpxLayers[id]) {
+          map.removeLayer(gpxLayers[id]);
+          delete gpxLayers[id];
+        }
+        activeGpxId = null;
+        document.querySelectorAll('.gpx-item').forEach(el => el.classList.remove('active'));
+        return;
+      }
+
+      // 隐藏其他GPX
+      if (activeGpxId && gpxLayers[activeGpxId]) {
+        map.removeLayer(gpxLayers[activeGpxId]);
+      }
+      document.querySelectorAll('.gpx-item').forEach(el => el.classList.remove('active'));
+
+      // 显示选中的GPX
+      const layerGroup = L.layerGroup();
+
+      // 绘制轨迹
+      trackData.tracks.forEach(track => {
+        const points = track.points.map(pt => [pt.lat, pt.lon]);
+        if (points.length > 0) {
+          const polyline = L.polyline(points, {
+            color: '#ff0000',
+            weight: 3,
+            opacity: 0.7
+          }).addTo(layerGroup);
+
+          // 添加起点和终点标记
+          L.marker(points[0], {
+            icon: L.divIcon({
+              className: 'start-marker',
+              html: '<div style="background: green; color: white; padding: 5px; border-radius: 50%; width: 20px; height: 20px; text-align: center;">起</div>'
+            })
+          }).addTo(layerGroup).bindPopup('起点');
+
+          L.marker(points[points.length - 1], {
+            icon: L.divIcon({
+              className: 'end-marker',
+              html: '<div style="background: red; color: white; padding: 5px; border-radius: 50%; width: 20px; height: 20px; text-align: center;">终</div>'
+            })
+          }).addTo(layerGroup).bindPopup('终点');
+
+          // 自动缩放到轨迹范围
+          map.fitBounds(polyline.getBounds());
+        }
+      });
+
+      // 绘制航点
+      trackData.waypoints.forEach(wp => {
+        L.marker([wp.lat, wp.lon]).addTo(layerGroup)
+          .bindPopup(wp.name || '航点');
+      });
+
+      layerGroup.addTo(map);
+      gpxLayers[id] = layerGroup;
+      activeGpxId = id;
+
+      // 标记为激活状态
+      event.currentTarget.classList.add('active');
+    }
+
+    // 删除GPX
+    async function deleteGpx(id) {
+      if (!confirm('确定要删除这个GPX文件吗？')) return;
+
+      try {
+        const response = await fetch(`/api/gpx/${id}`, {
+          method: 'DELETE'
+        });
+
+        const result = await response.json();
+        if (result.success) {
+          showMessage('删除成功', 'success');
+          if (gpxLayers[id]) {
+            map.removeLayer(gpxLayers[id]);
+            delete gpxLayers[id];
+          }
+          if (activeGpxId === id) {
+            activeGpxId = null;
+          }
+          loadGpxList();
+        } else {
+          showMessage(result.message, 'error');
+        }
+      } catch (error) {
+        showMessage('删除失败: ' + error.message, 'error');
+      }
+    }
+
+    // 初始加载GPX列表
+    loadGpxList();
+
+    // 退出登录
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      if (response.ok) {
+        window.location.href = '/';
+      }
+    });
+  </script>
+</body>
+</html>
